@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>5.9 集合覆盖 · 实例演示动画</title>
+<style>
+  :root {
+    --ink: #142033;
+    --muted: #5c6b80;
+    --line: #dbe3ee;
+    --card: #ffffff;
+    --bg: #e8eef6;
+    --green: #047857;
+    --red: #dc2626;
+    --amber: #c2410c;
+    --blue: #0369a1;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1100px 420px at 8% -8%, #ccfbf1 0%, transparent 55%),
+      radial-gradient(900px 360px at 100% 0%, #dbeafe 0%, transparent 50%),
+      var(--bg);
+    min-height: 100vh;
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px;
+    padding: 14px 20px 12px; color: #fff;
+    background: linear-gradient(115deg, #0f2744 0%, #155e75 58%, #0f766e 100%);
+  }
+  header h1 { margin: 0; font-size: 21px; font-weight: 720; }
+  header p { margin: 3px 0 0; color: rgba(255,255,255,.78); font-size: 13px; }
+  .brand { margin-right: auto; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  button, select {
+    height: 36px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.35); background: transparent;
+    color: #fff; font: inherit; cursor: pointer;
+  }
+  select { padding-right: 10px; }
+  select option { color: #142033; }
+  button:hover, select:hover { background: rgba(255,255,255,.12); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary {
+    background: #ecfdf5; color: #115e59; border-color: #ecfdf5;
+    font-weight: 700; min-width: 74px;
+  }
+  .speed { display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,.88); font-size: 13px; }
+  .speed input { width: 100px; accent-color: #5eead4; }
+  .pos { min-width: 70px; text-align: right; font-variant-numeric: tabular-nums; color: rgba(255,255,255,.9); font-size: 13px; }
+  .sticky-top { position: sticky; top: 0; z-index: 20; background: #e8eef6; }
+  .scrub-row { display: flex; align-items: center; gap: 10px; padding: 8px 20px 0; }
+  .scrub-row input { flex: 1; accent-color: #0f766e; }
+  .page { padding: 10px 16px 22px; }
+  .stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(320px, .85fr);
+    gap: 14px;
+  }
+  @media (max-width: 980px) { .stage { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 16px; box-shadow: 0 10px 28px rgba(15, 35, 60, .06);
+  }
+  .card-h {
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 10px; padding: 12px 14px 8px; border-bottom: 1px solid var(--line);
+  }
+  .card-h h2 { margin: 0; font-size: 15px; }
+  .card-h span { color: var(--muted); font-size: 12px; }
+  .card-b { padding: 12px 14px 14px; }
+  .universe {
+    display: flex; flex-wrap: wrap; gap: 12px; min-height: 78px; align-items: flex-end;
+  }
+  .el {
+    width: 58px; height: 72px;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    gap: 4px;
+  }
+  .ball {
+    width: 52px; height: 52px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--red); color: #fff;
+    font-size: 18px; font-weight: 800;
+    transition: background .35s ease, transform .35s ease, box-shadow .35s ease;
+  }
+  .el.candidate .ball {
+    background: var(--amber);
+    transform: translateY(-4px) scale(1.06);
+    box-shadow: 0 0 0 4px rgba(234, 88, 12, .22);
+  }
+  .el.covered .ball { background: var(--green); }
+  .el.just .ball { animation: pop .45s ease; }
+  .tag {
+    font-size: 11px; font-weight: 700; color: var(--muted); min-height: 14px;
+  }
+  .el.covered .tag { color: var(--green); }
+  .el.candidate .tag { color: var(--amber); }
+  @keyframes pop {
+    0% { transform: scale(1.18); }
+    100% { transform: scale(1); }
+  }
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 10px 16px;
+    margin-top: 10px; color: var(--muted); font-size: 12px;
+  }
+  .dot {
+    display: inline-block; width: 10px; height: 10px;
+    border-radius: 50%; margin-right: 5px; vertical-align: -1px;
+  }
+  .sets {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+    gap: 10px; margin-top: 14px;
+  }
+  .set {
+    border: 2px solid #cbd5e1; border-radius: 14px;
+    padding: 10px 12px 12px; background: #fff;
+    transition: border-color .25s, box-shadow .25s, transform .25s, background .25s;
+  }
+  .set.head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .set h3 { margin: 0; font-size: 16px; }
+  .badge {
+    min-width: 42px; text-align: center;
+    border-radius: 999px; padding: 2px 8px;
+    font-size: 12px; font-weight: 750;
+    background: #f1f5f9; color: #475569;
+  }
+  .set.winner {
+    border-color: var(--amber); background: #fff7ed;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, .16);
+    transform: translateY(-2px);
+  }
+  .set.winner .badge { background: var(--amber); color: #fff; }
+  .set.chosen {
+    border-color: var(--green); background: #f0fdf4;
+  }
+  .set.chosen .badge { background: var(--green); color: #fff; }
+  .set .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .mini {
+    width: 28px; height: 28px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: 12px; font-weight: 750; color: #fff; background: #94a3b8;
+  }
+  .mini.new { background: var(--amber); box-shadow: 0 0 0 2px rgba(234, 88, 12, .28); }
+  .mini.soon { background: #fdba74; color: #7c2d12; }
+  .mini.old { background: var(--green); }
+  .mini.open { background: var(--red); }
+  .mini.old.fresh { box-shadow: 0 0 0 2px rgba(234, 88, 12, .45); }
+  .stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px;
+  }
+  .stat {
+    background: #f8fafc; border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px;
+  }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .stat .v { font-size: 20px; font-weight: 750; margin-top: 2px; }
+  .step-box {
+    background: #f0fdfa; border: 1px solid #99f6e4;
+    border-radius: 12px; padding: 12px 14px;
+    min-height: 96px; line-height: 1.6; font-size: 14px;
+  }
+  .step-box strong { color: #115e59; }
+  .log { margin-top: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+  .log table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .log th, .log td {
+    padding: 7px 8px; border-bottom: 1px solid var(--line);
+    text-align: center; white-space: nowrap;
+  }
+  .log th { background: #f8fafc; color: var(--muted); font-weight: 650; position: sticky; top: 0; }
+  .log tr.active { background: #fff7ed; }
+  .result {
+    margin-top: 12px; border-radius: 12px; padding: 12px 14px;
+    background: #f8fafc; border: 1px solid var(--line); font-size: 14px; line-height: 1.6;
+  }
+  .result b { font-size: 15px; }
+  .result .approx { color: var(--amber); }
+  .result .opt { color: var(--green); }
+  .hint { margin-top: 10px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+  .footer-note { margin-top: 12px; text-align: center; color: var(--muted); font-size: 12px; }
+  @media (prefers-reduced-motion: reduce) {
+    .ball, .set, .el.just .ball { transition: none; animation: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="sticky-top">
+    <header>
+      <div class="brand">
+        <h1>5.9 集合覆盖 · 实例演示</h1>
+        <p>每一步选择新增覆盖最多的集合 · 并列时选编号较小者</p>
+      </div>
+      <div class="controls">
+        <label class="speed">实例
+          <select id="example" aria-label="选择实例">
+            <option value="main">教学主例</option>
+            <option value="extra">增加 S₄</option>
+          </select>
+        </label>
+        <button id="btnReset" type="button">重置</button>
+        <button id="btnPrev" type="button">上一步</button>
+        <button id="btnPlay" class="primary" type="button">播放</button>
+        <button id="btnNext" type="button">下一步</button>
+        <label class="speed">速度
+          <input id="speed" type="range" min="0.4" max="2.2" step="0.1" value="1" />
+        </label>
+        <div class="pos" id="pos">0 / 0</div>
+      </div>
+    </header>
+    <div class="scrub-row">
+      <input id="scrub" type="range" min="0" max="0" value="0" aria-label="演示进度" />
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="stage">
+      <section class="card">
+        <div class="card-h">
+          <h2>全集与候选集合</h2>
+          <span id="sceneLabel">6 个元素 · 3 个集合</span>
+        </div>
+        <div class="card-b">
+          <div class="universe" id="universe" aria-label="元素覆盖状态"></div>
+          <div class="legend">
+            <span><i class="dot" style="background:#dc2626"></i>未覆盖</span>
+            <span><i class="dot" style="background:#c2410c"></i>本步将覆盖</span>
+            <span><i class="dot" style="background:#047857"></i>已覆盖</span>
+          </div>
+          <div class="sets" id="sets"></div>
+          <div class="stats">
+            <div class="stat"><div class="k">已选集合</div><div class="v" id="statChosen">0</div></div>
+            <div class="stat"><div class="k">未覆盖元素</div><div class="v" id="statLeft">6</div></div>
+            <div class="stat"><div class="k">个数下界</div><div class="v" id="statLB">2</div></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="card">
+        <div class="card-h">
+          <h2>步骤说明</h2>
+          <span id="phaseLabel">准备</span>
+        </div>
+        <div class="card-b">
+          <div class="step-box" id="narration"></div>
+          <div class="log">
+            <table>
+              <thead id="logHead"></thead>
+              <tbody id="logBody"></tbody>
+            </table>
+          </div>
+          <div class="result" id="result" hidden></div>
+          <p class="hint">
+            规则：维护尚未覆盖的元素，每一步选新增覆盖个数最大的集合。
+            教学主例的贪心结果是 3 个集合，最优解是 2 个，所以得到的是近似解。
+          </p>
+        </div>
+      </aside>
+    </div>
+    <p class="footer-note">算法分析与设计 · 5.9 集合覆盖问题 · 实例演示</p>
+  </div>
+
+<script>
+(function () {
+  const EXAMPLES = {
+    main: {
+      label: "6 个元素 · 3 个集合",
+      sets: [
+        { name: "S₁", elems: [1, 2, 3, 4] },
+        { name: "S₂", elems: [1, 2, 5] },
+        { name: "S₃", elems: [3, 4, 6] }
+      ],
+      optimalNames: ["S₂", "S₃"],
+      optimalLine: "最优解 S₂、S₃（2 个）",
+      closing: "贪心近似解是 S₁、S₂、S₃，共 3 个集合。S₂ ∪ S₃ 已经覆盖全集，最优解是 2 个集合。因此这一结果不是最优解，而是最优解的近似解。"
+    },
+    extra: {
+      label: "6 个元素 · 4 个集合",
+      sets: [
+        { name: "S₁", elems: [1, 2, 3, 4] },
+        { name: "S₂", elems: [1, 2, 5] },
+        { name: "S₃", elems: [3, 4, 6] },
+        { name: "S₄", elems: [5, 6] }
+      ],
+      optimalNames: ["S₂", "S₃"],
+      optimalLine: "最优解可以是 S₂、S₃，也可以是 S₁、S₄，都是 2 个",
+      closing: "贪心得到 S₁、S₄，共 2 个集合。{S₂, S₃} 也是 2 个集合。这一次近似解恰好就是最优解；没有 S₄ 时，同一规则得到的仍是 3 个集合的近似解。"
+    }
+  };
+
+  const elUniverse = document.getElementById("universe");
+  const elSets = document.getElementById("sets");
+  const elNarr = document.getElementById("narration");
+  const elHead = document.getElementById("logHead");
+  const elBody = document.getElementById("logBody");
+  const elResult = document.getElementById("result");
+  const elPos = document.getElementById("pos");
+  const elScrub = document.getElementById("scrub");
+  const elPhase = document.getElementById("phaseLabel");
+  const elScene = document.getElementById("sceneLabel");
+  const elChosen = document.getElementById("statChosen");
+  const elLeft = document.getElementById("statLeft");
+  const elLB = document.getElementById("statLB");
+  const btnPlay = document.getElementById("btnPlay");
+  const btnPrev = document.getElementById("btnPrev");
+  const btnNext = document.getElementById("btnNext");
+  const btnReset = document.getElementById("btnReset");
+  const speedInput = document.getElementById("speed");
+  const exampleSelect = document.getElementById("example");
+
+  let frames = [];
+  let example = EXAMPLES.main;
+  let index = 0;
+  let playing = false;
+  let timer = null;
+
+  function sorted(list) {
+    return [...list].sort((a, b) => a - b);
+  }
+
+  function joinNums(list) {
+    return sorted(list).join(", ");
+  }
+
+  function build(ex) {
+    const n = 6;
+    const uncovered = new Set(Array.from({ length: n }, (_, i) => i + 1));
+    const selected = [];
+    const coveredBy = {};
+    const rows = [];
+    const out = [];
+    const maxSize = Math.max(...ex.sets.map(s => s.elems.length));
+    const lower = Math.ceil(n / maxSize);
+
+    function snapshot(extra) {
+      return Object.assign({
+        uncovered: sorted(uncovered),
+        selected: selected.slice(),
+        coveredBy: Object.assign({}, coveredBy),
+        rows: rows.map(r => Object.assign({}, r)),
+        lower
+      }, extra);
+    }
+
+    const introSets = ex.sets.map(s => s.name + " = {" + joinNums(s.elems) + "}").join("，");
+    out.push(snapshot({
+      phase: "准备",
+      title: "开始",
+      text: "全集 U = {1, 2, 3, 4, 5, 6}。" + introSets + "。红色元素都尚未覆盖。",
+      pick: null,
+      pending: []
+    }));
+
+    let step = 1;
+    while (uncovered.size) {
+      const scores = ex.sets.map((s, i) => {
+        if (selected.includes(i)) return { i, count: null, newly: [] };
+        const newly = s.elems.filter(x => uncovered.has(x));
+        return { i, count: newly.length, newly };
+      });
+      let best = -1;
+      let bestCount = 0;
+      scores.forEach(s => {
+        if (s.count !== null && s.count > bestCount) {
+          bestCount = s.count;
+          best = s.i;
+        }
+      });
+      if (best < 0) break;
+
+      const parts = scores.map(s => {
+        if (s.count === null) return ex.sets[s.i].name + " 已选";
+        return ex.sets[s.i].name + " 新增 " + s.count;
+      });
+      const tied = scores.filter(s => s.count === bestCount).map(s => ex.sets[s.i].name);
+      const why = tied.length > 1
+        ? tied.join("、") + " 的新增个数都是 " + bestCount + "，选编号较小的 " + ex.sets[best].name + "。"
+        : ex.sets[best].name + " 新增 " + bestCount + " 个，是最多的。";
+      out.push(snapshot({
+        phase: "比较",
+        title: "第 " + step + " 步 · 比较",
+        text: "未覆盖 {" + joinNums(uncovered) + "}。" + parts.join("，") + "。" + why,
+        pick: best,
+        pending: scores[best].newly.slice(),
+        scores
+      }));
+
+      const before = sorted(uncovered);
+      const newly = sorted(scores[best].newly);
+      newly.forEach(x => {
+        uncovered.delete(x);
+        coveredBy[x] = ex.sets[best].name;
+      });
+      selected.push(best);
+      const after = sorted(uncovered);
+      rows.push({
+        step,
+        before: joinNums(before),
+        counts: scores.map(s => s.count === null ? "—" : String(s.count)),
+        pick: ex.sets[best].name,
+        after: after.length ? joinNums(after) : "空"
+      });
+      const leftText = after.length ? "{" + joinNums(after) + "}" : "（空）";
+      out.push(snapshot({
+        phase: "选入",
+        title: "第 " + step + " 步 · 选入 " + ex.sets[best].name,
+        text: "选入 " + ex.sets[best].name + "，新覆盖 " + newly.join("、") + "。尚未覆盖：" + leftText + "。",
+        pick: best,
+        pending: newly.slice(),
+        just: true
+      }));
+      step += 1;
+    }
+
+    const chosenNames = selected.map(i => ex.sets[i].name);
+    out.push(snapshot({
+      phase: "结果",
+      title: "对照最优解",
+      text: ex.closing,
+      pick: null,
+      pending: [],
+      done: true,
+      chosenNames
+    }));
+    return out;
+  }
+
+  function stopPlay() {
+    playing = false;
+    btnPlay.textContent = "播放";
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }
+
+  function render(i) {
+    index = i;
+    const frame = frames[i];
+    elPos.textContent = i + " / " + (frames.length - 1);
+    elScrub.value = String(i);
+    elPhase.textContent = frame.phase;
+    elNarr.innerHTML = "<strong>" + frame.title + "。</strong>" + frame.text;
+    elChosen.textContent = String(frame.selected.length);
+    elLeft.textContent = String(frame.uncovered.length);
+    elLB.textContent = String(frame.lower);
+    elChosen.style.color = frame.done && frame.selected.length > example.optimalNames.length
+      ? "#c2410c" : "#142033";
+
+    const pending = new Set(frame.pending || []);
+    elUniverse.innerHTML = "";
+    for (let x = 1; x <= 6; x++) {
+      const item = document.createElement("div");
+      item.className = "el";
+      const covered = Boolean(frame.coveredBy[x]);
+      const will = pending.has(x) && !covered;
+      const just = pending.has(x) && covered && frame.just;
+      if (covered) item.classList.add("covered");
+      if (will) item.classList.add("candidate");
+      if (just) item.classList.add("just");
+      const ball = document.createElement("div");
+      ball.className = "ball";
+      ball.textContent = String(x);
+      const tag = document.createElement("div");
+      tag.className = "tag";
+      if (covered) tag.textContent = frame.coveredBy[x];
+      else if (will) tag.textContent = "将覆盖";
+      item.appendChild(ball);
+      item.appendChild(tag);
+      elUniverse.appendChild(item);
+    }
+
+    elSets.innerHTML = "";
+    example.sets.forEach((set, si) => {
+      const card = document.createElement("article");
+      card.className = "set";
+      const chosen = frame.selected.includes(si);
+      const winner = frame.pick === si && frame.phase === "比较";
+      if (chosen) card.classList.add("chosen");
+      if (winner) card.classList.add("winner");
+      const badge = chosen ? "已选" : (winner ? "选它" : "候选");
+      const head = document.createElement("div");
+      head.className = "head";
+      head.innerHTML = "<h3>" + set.name + "</h3><span class=\"badge\">" + badge + "</span>";
+      const chips = document.createElement("div");
+      chips.className = "chips";
+      set.elems.forEach(x => {
+        const chip = document.createElement("span");
+        chip.className = "mini";
+        const covered = Boolean(frame.coveredBy[x]);
+        const ownNew = frame.phase === "比较" && frame.scores
+          && frame.scores[si].newly.indexOf(x) >= 0;
+        if (ownNew && winner) chip.classList.add("new");
+        else if (ownNew) chip.classList.add("soon");
+        else if (covered) chip.classList.add("old");
+        else chip.classList.add("open");
+        if (frame.just && frame.pick === si && pending.has(x)) chip.classList.add("fresh");
+        chip.textContent = String(x);
+        chips.appendChild(chip);
+      });
+      if (frame.phase === "比较" && frame.scores) {
+        const score = frame.scores[si];
+        const note = document.createElement("div");
+        note.className = "tag";
+        note.style.marginTop = "8px";
+        note.textContent = score.count === null ? "不再比较" : ("新增 " + score.count);
+        card.appendChild(head);
+        card.appendChild(chips);
+        card.appendChild(note);
+      } else {
+        card.appendChild(head);
+        card.appendChild(chips);
+      }
+      elSets.appendChild(card);
+    });
+
+    elBody.innerHTML = "";
+    frame.rows.forEach((row, ri) => {
+      const tr = document.createElement("tr");
+      const current = frame.phase === "选入" && ri === frame.rows.length - 1;
+      if (current) tr.classList.add("active");
+      tr.innerHTML = "<td>" + row.step + "</td><td>" + row.before + "</td>"
+        + row.counts.map(c => "<td>" + c + "</td>").join("")
+        + "<td>" + row.pick + "</td><td>" + row.after + "</td>";
+      elBody.appendChild(tr);
+    });
+
+    if (frame.done) {
+      const names = frame.chosenNames.join("、");
+      elResult.hidden = false;
+      elResult.innerHTML = "<div>近似解 <b class=\"approx\">" + names + "</b>（" + frame.chosenNames.length + " 个）</div>"
+        + "<div class=\"opt\">" + example.optimalLine + "</div>";
+    } else {
+      elResult.hidden = true;
+      elResult.innerHTML = "";
+    }
+
+    btnPrev.disabled = i <= 0;
+    btnNext.disabled = i >= frames.length - 1;
+  }
+
+  function scheduleNext() {
+    if (!playing) return;
+    if (index >= frames.length - 1) {
+      stopPlay();
+      return;
+    }
+    const delay = 1400 / Number(speedInput.value);
+    timer = setTimeout(() => {
+      render(index + 1);
+      scheduleNext();
+    }, delay);
+  }
+
+  function loadExample() {
+    stopPlay();
+    example = EXAMPLES[exampleSelect.value];
+    frames = build(example);
+    elScene.textContent = example.label;
+    elScrub.max = String(frames.length - 1);
+    const heads = ["步骤", "未覆盖"].concat(
+      example.sets.map(s => s.name),
+      ["选择", "选择后"]
+    );
+    elHead.innerHTML = "<tr>" + heads.map(h => "<th>" + h + "</th>").join("") + "</tr>";
+    render(0);
+  }
+
+  btnPlay.addEventListener("click", () => {
+    if (playing) {
+      stopPlay();
+      return;
+    }
+    if (index >= frames.length - 1) render(0);
+    playing = true;
+    btnPlay.textContent = "暂停";
+    scheduleNext();
+  });
+  btnNext.addEventListener("click", () => {
+    stopPlay();
+    if (index < frames.length - 1) render(index + 1);
+  });
+  btnPrev.addEventListener("click", () => {
+    stopPlay();
+    if (index > 0) render(index - 1);
+  });
+  btnReset.addEventListener("click", () => {
+    stopPlay();
+    render(0);
+  });
+  elScrub.addEventListener("input", () => {
+    stopPlay();
+    render(Number(elScrub.value));
+  });
+  speedInput.addEventListener("input", () => {
+    if (playing) {
+      clearTimeout(timer);
+      scheduleNext();
+    }
+  });
+  exampleSelect.addEventListener("change", loadExample);
+  document.addEventListener("keydown", (event) => {
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      btnNext.click();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      btnPrev.click();
+    } else if (event.key === " ") {
+      event.preventDefault();
+      btnPlay.click();
+    }
+  });
+
+  loadExample();
+})();
+</script>
+</body>
+</html>
