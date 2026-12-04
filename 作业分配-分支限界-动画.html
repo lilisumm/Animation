@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>作业分配 · 分支限界动画</title>
+<style>
+  :root { --ink:#1c2b3a; --muted:#5c6b7a; --line:#d5dde6; --paper:#f4f7fb; --navy:#0f375f; --amber:#b46e14; --green:#1e7846; --red:#a33b3b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Songti SC","SimSun",serif; color:var(--ink); background:var(--paper); }
+  header { position:sticky; top:0; background:#fff; border-bottom:1px solid var(--line); padding:14px 22px 12px; }
+  h1 { margin:0; font-size:22px; font-family:"Heiti SC","SimHei",sans-serif; color:var(--navy); }
+  .sub { margin:4px 0 10px; color:var(--muted); font-size:14px; }
+  .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:4px 12px; cursor:pointer; font-family:inherit; }
+  #scrub { width:180px; }
+  main { display:grid; grid-template-columns: 320px 1fr; gap:18px; padding:18px 22px 40px; max-width:980px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  h2 { margin:0 0 10px; font-size:16px; font-family:"Heiti SC","SimHei",sans-serif; color:var(--navy); }
+  table { border-collapse:collapse; width:100%; }
+  th, td { border:1px solid var(--line); text-align:center; padding:8px; }
+  th { background:#1f4e79; color:#fff; }
+  td.on { background:#fff8e7; font-weight:700; }
+  td.bad { background:#fdf6f6; color:var(--red); }
+  td.ok { background:#eef8f2; color:var(--green); font-weight:700; }
+  .note { line-height:1.75; font-size:16px; }
+  .chip { display:inline-block; margin:4px 6px 0 0; border:1px solid var(--line); border-radius:8px; padding:4px 8px; }
+  .chip.top { background:#fff8e7; border-color:#e0b15a; }
+  @media (max-width:800px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>作业分配 · 分支限界动画</h1>
+  <div class="sub">三人三任务 · 最小费用 9 · 1→2，2→1，3→3</div>
+  <div class="bar">
+    <button id="play" type="button">播放</button>
+    <button id="prev" type="button">上一步</button>
+    <button id="next" type="button">下一步</button>
+    <button id="reset" type="button">重置</button>
+    <input id="scrub" type="range" min="0" max="3" value="0" />
+    <span id="pos">1 / 4</span>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <h2>费用矩阵</h2>
+    <table id="grid"></table>
+  </section>
+  <section class="card">
+    <h2 id="title"></h2>
+    <p class="note" id="note"></p>
+    <div id="heap"></div>
+  </section>
+</main>
+<script>
+const cost = [[9,2,7],[6,4,3],[5,8,1]];
+const frames = [
+  { title:"根结点下界 6", note:"还没有分配。三人在全部任务里的最小费用是 2、3、1，和为 6。人员 2 和人员 3 的最小任务并不冲突到足以让 6 变成可行分配，它只是下界。当前最小费用视为无穷大。", marks:[], heap:[["根",6]] },
+  { title:"为人员 1 分支", note:"1→1 的下界是 9+4=13。1→2 的下界是 2+4=6。1→3 的下界是 7+9=16。最小堆先扩展下界 6 的分支。", marks:[[0,1]], heap:[["1→2",6],["1→1",13],["1→3",16]] },
+  { title:"得到费用 9", note:"人员 1 做任务 2。人员 2 做任务 1、人员 3 做任务 3，费用 2+6+1=9，这是第一套完整分配。人员 2 改做任务 3 时，人员 3 只能做任务 1，费用 10，不小于 9，剪掉。", marks:[[0,1],[1,0],[2,2]], heap:[["叶 1→2 2→1 3→3",9],["1→1",13],["1→3",16]] },
+  { title:"最小费用 9", note:"叶结点被取出。堆里剩下的下界 13 和 16 都大于 9，不再扩展。最优分配是人员 1→任务 2，人员 2→任务 1，人员 3→任务 3。", marks:[[0,1],[1,0],[2,2]], heap:[] }
+];
+let idx = 0, timer = null;
+function render() {
+  const f = frames[idx];
+  document.getElementById("title").textContent = f.title;
+  document.getElementById("note").textContent = f.note;
+  document.getElementById("pos").textContent = (idx+1)+" / "+frames.length;
+  document.getElementById("scrub").value = idx;
+  const on = new Set(f.marks.map(p => p[0]+","+p[1]));
+  let html = "<tr><th>人员\\任务</th><th>任务 1</th><th>任务 2</th><th>任务 3</th></tr>";
+  for (let i=0;i<3;i++) {
+    html += "<tr><th>人员 "+(i+1)+"</th>";
+    for (let j=0;j<3;j++) {
+      const cls = on.has(i+","+j) ? "ok" : "";
+      html += `<td class="${cls}">${cost[i][j]}</td>`;
+    }
+    html += "</tr>";
+  }
+  document.getElementById("grid").innerHTML = html;
+  const heap = document.getElementById("heap");
+  heap.innerHTML = f.heap.length ? f.heap.map((c,i)=>`<span class="chip ${i===0?"top":""}">${c[0]} · 下界 ${c[1]}</span>`).join("") : '<span class="chip">堆已空</span>';
+}
+function stop(){ if(timer){ clearInterval(timer); timer=null; document.getElementById("play").textContent="播放"; } }
+function go(n){ idx=Math.max(0,Math.min(frames.length-1,n)); render(); }
+document.getElementById("play").onclick=()=>{ if(timer){stop();return;} document.getElementById("play").textContent="暂停"; timer=setInterval(()=>{ if(idx>=frames.length-1) stop(); else go(idx+1); }, 1600); };
+document.getElementById("prev").onclick=()=>{ stop(); go(idx-1); };
+document.getElementById("next").onclick=()=>{ stop(); go(idx+1); };
+document.getElementById("reset").onclick=()=>{ stop(); go(0); };
+document.getElementById("scrub").oninput=e=>{ stop(); go(+e.target.value); };
+document.addEventListener("keydown", e=>{ if(e.target.tagName==="INPUT") return; if(e.key==="ArrowRight"){stop();go(idx+1);} if(e.key==="ArrowLeft"){stop();go(idx-1);} if(e.key===" "){e.preventDefault(); document.getElementById("play").click();} });
+render();
+</script>
+</body>
+</html>
