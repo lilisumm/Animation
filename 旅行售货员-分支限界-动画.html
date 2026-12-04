@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>旅行售货员 · 分支限界动画</title>
+<style>
+  :root {
+    --ink:#142033; --muted:#5c6b80; --line:#dbe3ee; --card:#fff; --bg:#e8eef6;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; padding:0; }
+  body {
+    font-family:"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;
+    color:var(--ink); min-height:100vh;
+    background:
+      radial-gradient(1100px 420px at 8% -8%, #dbeafe 0%, transparent 55%),
+      radial-gradient(900px 360px at 100% 0%, #ffedd5 0%, transparent 50%),
+      var(--bg);
+  }
+  header {
+    display:flex; flex-wrap:wrap; align-items:center; gap:12px 18px;
+    padding:14px 20px 12px; color:#fff;
+    background:linear-gradient(115deg,#0f2744 0%,#1e3a5f 55%,#9a3412 100%);
+  }
+  header h1 { margin:0; font-size:21px; font-weight:720; }
+  header p { margin:3px 0 0; color:rgba(255,255,255,.78); font-size:13px; }
+  .brand { margin-right:auto; }
+  .controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  button {
+    height:36px; padding:0 14px; border-radius:999px;
+    border:1px solid rgba(255,255,255,.35); background:transparent; color:#fff; font:inherit; cursor:pointer;
+  }
+  button:hover { background:rgba(255,255,255,.12); }
+  button:disabled { opacity:.4; cursor:default; }
+  button.primary { background:#fff7ed; color:#9a3412; border-color:#fff7ed; font-weight:700; min-width:74px; }
+  .speed { display:flex; align-items:center; gap:8px; color:rgba(255,255,255,.88); font-size:13px; }
+  .speed input { width:100px; accent-color:#fdba74; }
+  .pos { min-width:78px; text-align:right; font-variant-numeric:tabular-nums; font-size:13px; }
+  .sticky-top { position:sticky; top:0; z-index:20; background:#e8eef6; }
+  .scrub-row { display:flex; align-items:center; gap:10px; padding:8px 20px 0; }
+  .scrub-row input { flex:1; accent-color:#c2410c; }
+  .page { padding:10px 16px 22px; }
+  .stage { display:grid; grid-template-columns:minmax(340px,.78fr) minmax(520px,1.22fr); gap:14px; }
+  @media (max-width:980px) { .stage { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; box-shadow:0 10px 28px rgba(15,35,60,.06); }
+  .card-h { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:12px 14px 8px; border-bottom:1px solid var(--line); }
+  .card-h h2 { margin:0; font-size:15px; }
+  .card-h span { color:var(--muted); font-size:12px; }
+  .card-b { padding:12px 14px 14px; }
+  svg.graph, svg.heap { width:100%; height:auto; display:block; }
+  .legend { display:flex; flex-wrap:wrap; gap:10px 14px; margin-top:8px; color:var(--muted); font-size:12px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+  .matrix { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }
+  .matrix th, .matrix td { border:1px solid var(--line); text-align:center; padding:4px 0; }
+  .matrix th { background:#1f4e79; color:#fff; font-weight:650; }
+  .matrix td.lab { background:#f8fafc; font-weight:700; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px; }
+  .stat { background:#f8fafc; border:1px solid var(--line); border-radius:12px; padding:8px 10px; }
+  .stat b { display:block; font-size:18px; margin-top:2px; }
+  .stat span { color:var(--muted); font-size:12px; }
+  .narr { background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:10px 12px; line-height:1.6; font-size:14px; min-height:78px; }
+  .narr strong { color:#9a3412; }
+  .arr { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; min-height:52px; }
+  .cell { min-width:86px; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; padding:4px 6px 6px; font-size:12px; }
+  .cell i { display:block; color:var(--muted); font-style:normal; font-size:11px; }
+  .cell b { display:block; font-size:13px; }
+  .cell.on { border-color:#ea580c; background:#fff7ed; box-shadow:0 0 0 3px rgba(234,88,12,.15); }
+  .cell.new { border-color:#0369a1; background:#eff6ff; }
+  .hint { color:var(--muted); font-size:12px; margin:8px 0 0; }
+</style>
+</head>
+<body>
+<div class="sticky-top">
+  <header>
+    <div class="brand">
+      <h1>旅行售货员 · 分支限界动画</h1>
+      <p>五城市无向图 · 最小费用 67 · 路线 1→3→2→5→4→1</p>
+    </div>
+    <div class="controls">
+      <button id="btnReset" type="button">重置</button>
+      <button id="btnPrev" type="button">上一步</button>
+      <button id="btnPlay" class="primary" type="button">播放</button>
+      <button id="btnNext" type="button">下一步</button>
+      <label class="speed">速度 <input id="speed" type="range" min="0.4" max="2.2" step="0.2" value="1" /></label>
+      <div class="pos" id="pos">0 / 0</div>
+    </div>
+  </header>
+  <div class="scrub-row"><input id="scrub" type="range" min="0" value="0" /></div>
+</div>
+<div class="page">
+  <div class="stage">
+    <section class="card">
+      <div class="card-h"><h2>无向图</h2><span>琥珀色是当前路径，绿色是当前最小回路</span></div>
+      <div class="card-b">
+        <svg id="graph" class="graph" viewBox="0 0 460 430"></svg>
+        <div class="legend">
+          <span><i class="dot" style="background:#94a3b8"></i>普通边</span>
+          <span><i class="dot" style="background:#ea580c"></i>当前路径</span>
+          <span><i class="dot" style="background:#047857"></i>当前最小回路</span>
+          <span><i class="dot" style="background:#b91c1c"></i>这一步不进堆</span>
+        </div>
+        <table class="matrix" id="matrix"></table>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-h"><h2>最小堆的构建</h2><span id="phaseLabel">空堆</span></div>
+      <div class="card-b">
+        <div class="stats">
+          <div class="stat"><span>正在扩展的下界</span><b id="statBound">59</b></div>
+          <div class="stat"><span>当前最小费用 bestc</span><b id="statBest">∞</b></div>
+          <div class="stat"><span>扩展步</span><b id="statStep">准备</b></div>
+        </div>
+        <div class="narr" id="narr"></div>
+        <svg id="heap" class="heap" viewBox="0 0 860 430"></svg>
+        <p class="hint">下面是堆的数组，从左到右对应上图从上到下、从左到右的结点。高亮的是这一步刚移动的位置。</p>
+        <div class="arr" id="arr"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+const FRAMES = [{"title": "准备", "text": "这是五个城市的无向图，每条边一个费用。五个顶点的最小边费用是 13、10、11、15、10，加起来是 59。根结点 cc=0，lcost=59。最小堆从空开始，根结点直接拿来扩展，不先入堆。", "step": 0, "best": "∞", "bound": 59, "path": [1], "tour": [], "active": [], "pruned": [], "heap": [], "hi": [], "phase": "ready"}, {"title": "第 1 步 · 扩展", "text": "扩展 1，cc=0，rcost=59，lcost=59。每个还能走的城市先算出下界，再从堆尾放进去，需要时上浮。", "step": 1, "best": "∞", "bound": 59, "path": [1], "tour": [], "active": [], "pruned": [], "heap": [], "hi": [], "phase": "expand"}, {"title": "放入堆尾", "text": "1→2（下界 75） 是第一个结点，它自己就是堆顶。", "step": 1, "best": "∞", "bound": 75, "path": [1], "tour": [], "active": [[1, 2]], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}], "hi": [0], "phase": "place"}, {"title": "放入堆尾", "text": "1→3（下界 59） 先加在堆的最后一个位置，再沿父结点往上比较。", "step": 1, "best": "∞", "bound": 59, "path": [1], "tour": [], "active": [[1, 3]], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3", "lcost": 59, "seq": 2}], "hi": [1], "phase": "place"}, {"title": "上浮", "text": "1→3 的下界 59 比父结点 1→2 的 75 小，两个结点交换，它升到上一层。", "step": 1, "best": "∞", "bound": 59, "path": [1], "tour": [], "active": [[1, 3]], "pruned": [], "heap": [{"path": "1→3", "lcost": 59, "seq": 2}, {"path": "1→2", "lcost": 75, "seq": 1}], "hi": [0], "phase": "up"}, {"title": "放入堆尾", "text": "1→4（下界 64） 加在堆的最后一个位置。父结点 1→3 的下界是 59，它不比父结点小，停在堆尾。", "step": 1, "best": "∞", "bound": 64, "path": [1], "tour": [], "active": [[1, 4]], "pruned": [], "heap": [{"path": "1→3", "lcost": 59, "seq": 2}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→4", "lcost": 64, "seq": 3}], "hi": [2], "phase": "place"}, {"title": "放入堆尾", "text": "1→5（下界 82） 加在堆的最后一个位置。父结点 1→2 的下界是 75，它不比父结点小，停在堆尾。", "step": 1, "best": "∞", "bound": 82, "path": [1], "tour": [], "active": [[1, 5]], "pruned": [], "heap": [{"path": "1→3", "lcost": 59, "seq": 2}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→5", "lcost": 82, "seq": 4}], "hi": [3], "phase": "place"}, {"title": "取出堆顶", "text": "堆顶 1→3 的下界 59 最小，从堆里取出。下面用堆尾的结点把这个空位补上。", "step": 1, "best": "∞", "bound": 59, "path": [1], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→3", "lcost": 59, "seq": 2}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→5", "lcost": 82, "seq": 4}], "hi": [0], "phase": "out"}, {"title": "补到堆顶", "text": "把堆尾的 1→5（下界 82）挪到堆顶，再和它的儿子比较。", "step": 1, "best": "∞", "bound": 82, "path": [1], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→4", "lcost": 64, "seq": 3}], "hi": [0], "phase": "down"}, {"title": "下沉", "text": "儿子 1→4（下界 64）更小，与 1→5（下界 82）交换，空位继续往下走。", "step": 1, "best": "∞", "bound": 82, "path": [1], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}], "hi": [2], "phase": "down"}, {"title": "下沉结束", "text": "1→5 下面没有儿子，就停在这一层。", "step": 1, "best": "∞", "bound": 82, "path": [1], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}], "hi": [2], "phase": "settle"}, {"title": "第 2 步 · 扩展", "text": "扩展 1→3，cc=13，rcost=46，lcost=59。每个还能走的城市先算出下界，再从堆尾放进去，需要时上浮。", "step": 2, "best": "∞", "bound": 59, "path": [1, 3], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}], "hi": [], "phase": "expand"}, {"title": "放入堆尾", "text": "1→3→2（下界 59） 先加在堆的最后一个位置，再沿父结点往上比较。", "step": 2, "best": "∞", "bound": 59, "path": [1, 3], "tour": [], "active": [[3, 2]], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→2", "lcost": 59, "seq": 5}], "hi": [3], "phase": "place"}, {"title": "上浮", "text": "1→3→2 的下界 59 比父结点 1→2 的 75 小，两个结点交换，它升到上一层。", "step": 2, "best": "∞", "bound": 59, "path": [1, 3], "tour": [], "active": [[3, 2]], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→3→2", "lcost": 59, "seq": 5}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→2", "lcost": 75, "seq": 1}], "hi": [1], "phase": "up"}, {"title": "上浮", "text": "1→3→2 的下界 59 比父结点 1→4 的 64 小，两个结点交换，它升到上一层。", "step": 2, "best": "∞", "bound": 59, "path": [1, 3], "tour": [], "active": [[3, 2]], "pruned": [], "heap": [{"path": "1→3→2", "lcost": 59, "seq": 5}, {"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→2", "lcost": 75, "seq": 1}], "hi": [0], "phase": "up"}, {"title": "放入堆尾", "text": "1→3→4（下界 87） 加在堆的最后一个位置。父结点 1→4 的下界是 64，它不比父结点小，停在堆尾。", "step": 2, "best": "∞", "bound": 87, "path": [1, 3], "tour": [], "active": [[3, 4]], "pruned": [], "heap": [{"path": "1→3→2", "lcost": 59, "seq": 5}, {"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [4], "phase": "place"}, {"title": "放入堆尾", "text": "1→3→5（下界 78） 先加在堆的最后一个位置，再沿父结点往上比较。", "step": 2, "best": "∞", "bound": 78, "path": [1, 3], "tour": [], "active": [[3, 5]], "pruned": [], "heap": [{"path": "1→3→2", "lcost": 59, "seq": 5}, {"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→5", "lcost": 78, "seq": 7}], "hi": [5], "phase": "place"}, {"title": "上浮", "text": "1→3→5 的下界 78 比父结点 1→5 的 82 小，两个结点交换，它升到上一层。", "step": 2, "best": "∞", "bound": 78, "path": [1, 3], "tour": [], "active": [[3, 5]], "pruned": [], "heap": [{"path": "1→3→2", "lcost": 59, "seq": 5}, {"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→5", "lcost": 82, "seq": 4}], "hi": [2], "phase": "up"}, {"title": "取出堆顶", "text": "堆顶 1→3→2 的下界 59 最小，从堆里取出。下面用堆尾的结点把这个空位补上。", "step": 2, "best": "∞", "bound": 59, "path": [1, 3], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→3→2", "lcost": 59, "seq": 5}, {"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→5", "lcost": 82, "seq": 4}], "hi": [0], "phase": "out"}, {"title": "补到堆顶", "text": "把堆尾的 1→5（下界 82）挪到堆顶，再和它的儿子比较。", "step": 2, "best": "∞", "bound": 82, "path": [1, 3], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [0], "phase": "down"}, {"title": "下沉", "text": "儿子 1→4（下界 64）更小，与 1→5（下界 82）交换，空位继续往下走。", "step": 2, "best": "∞", "bound": 82, "path": [1, 3], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [1], "phase": "down"}, {"title": "下沉", "text": "儿子 1→2（下界 75）更小，与 1→5（下界 82）交换，空位继续往下走。", "step": 2, "best": "∞", "bound": 82, "path": [1, 3], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [3], "phase": "down"}, {"title": "下沉结束", "text": "1→5 下面没有儿子，就停在这一层。", "step": 2, "best": "∞", "bound": 82, "path": [1, 3], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [3], "phase": "settle"}, {"title": "第 3 步 · 扩展", "text": "扩展 1→3→2，cc=24，rcost=35，lcost=59。每个还能走的城市先算出下界，再从堆尾放进去，需要时上浮。", "step": 3, "best": "∞", "bound": 59, "path": [1, 3, 2], "tour": [], "active": [], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [], "phase": "expand"}, {"title": "记下回路", "text": "只剩一个城市，回路 1→3→2→4→5→1 的费用是 115。bestc 改为 115，这个结点的 lcost 也改成 115，接着放进最小堆。", "step": 3, "best": 115, "bound": 59, "path": [1, 3, 2, 4], "tour": [[1, 3], [3, 2], [2, 4], [4, 5], [5, 1]], "active": [[1, 3], [3, 2], [2, 4], [4, 5], [5, 1]], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [], "phase": "tour"}, {"title": "放入堆尾", "text": "1→3→2→4（下界 115） 加在堆的最后一个位置。父结点 1→3→5 的下界是 78，它不比父结点小，停在堆尾。", "step": 3, "best": 115, "bound": 115, "path": [1, 3, 2, 4], "tour": [[1, 3], [3, 2], [2, 4], [4, 5], [5, 1]], "active": [[1, 3], [3, 2], [2, 4], [4, 5], [5, 1]], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [5], "phase": "place"}, {"title": "记下回路", "text": "只剩一个城市，回路 1→3→2→5→4→1 的费用是 67。bestc 改为 67，这个结点的 lcost 也改成 67，接着放进最小堆。", "step": 3, "best": 67, "bound": 59, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [], "phase": "tour"}, {"title": "放入堆尾", "text": "1→3→2→5（下界 67） 先加在堆的最后一个位置，再沿父结点往上比较。", "step": 3, "best": 67, "bound": 67, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→2→5", "lcost": 67, "seq": 9}], "hi": [6], "phase": "place"}, {"title": "上浮", "text": "1→3→2→5 的下界 67 比父结点 1→3→5 的 78 小，两个结点交换，它升到上一层。", "step": 3, "best": 67, "bound": 67, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→5", "lcost": 78, "seq": 7}], "hi": [2], "phase": "up"}, {"title": "取出堆顶", "text": "堆顶 1→4 的下界 64 最小，从堆里取出。下面用堆尾的结点把这个空位补上。", "step": 3, "best": 67, "bound": 64, "path": [1, 3, 2], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→4", "lcost": 64, "seq": 3}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→5", "lcost": 78, "seq": 7}], "hi": [0], "phase": "out"}, {"title": "补到堆顶", "text": "把堆尾的 1→3→5（下界 78）挪到堆顶，再和它的儿子比较。", "step": 3, "best": 67, "bound": 78, "path": [1, 3, 2], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [0], "phase": "down"}, {"title": "下沉", "text": "儿子 1→3→2→5（下界 67）更小，与 1→3→5（下界 78）交换，空位继续往下走。", "step": 3, "best": 67, "bound": 78, "path": [1, 3, 2], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [2], "phase": "down"}, {"title": "下沉结束", "text": "1→3→5（下界 78）不大于儿子，下沉结束。", "step": 3, "best": 67, "bound": 78, "path": [1, 3, 2], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [2], "phase": "settle"}, {"title": "第 4 步 · 扩展", "text": "扩展 1→4，cc=18，rcost=46，lcost=64。每个还能走的城市先算出下界，再从堆尾放进去，需要时上浮。", "step": 4, "best": 67, "bound": 64, "path": [1, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [], "phase": "expand"}, {"title": "不进堆", "text": "1→4→3 的下界是 88，不小于当前最小费用 67。最小堆一个结点都不加，形状保持原样。", "step": 4, "best": 67, "bound": 64, "path": [1, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [[4, 3]], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [], "phase": "reject"}, {"title": "不进堆", "text": "1→4→2 的下界是 89，不小于当前最小费用 67。最小堆一个结点都不加，形状保持原样。", "step": 4, "best": 67, "bound": 64, "path": [1, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [[4, 2]], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [], "phase": "reject"}, {"title": "放入堆尾", "text": "1→4→5（下界 64） 先加在堆的最后一个位置，再沿父结点往上比较。", "step": 4, "best": 67, "bound": 64, "path": [1, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [[4, 5]], "pruned": [], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→4→5", "lcost": 64, "seq": 10}], "hi": [6], "phase": "place"}, {"title": "上浮", "text": "1→4→5 的下界 64 比父结点 1→3→5 的 78 小，两个结点交换，它升到上一层。", "step": 4, "best": 67, "bound": 64, "path": [1, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [[4, 5]], "pruned": [], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→4→5", "lcost": 64, "seq": 10}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→5", "lcost": 78, "seq": 7}], "hi": [2], "phase": "up"}, {"title": "上浮", "text": "1→4→5 的下界 64 比父结点 1→3→2→5 的 67 小，两个结点交换，它升到上一层。", "step": 4, "best": 67, "bound": 64, "path": [1, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [[4, 5]], "pruned": [], "heap": [{"path": "1→4→5", "lcost": 64, "seq": 10}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→5", "lcost": 78, "seq": 7}], "hi": [0], "phase": "up"}, {"title": "取出堆顶", "text": "堆顶 1→4→5 的下界 64 最小，从堆里取出。下面用堆尾的结点把这个空位补上。", "step": 4, "best": 67, "bound": 64, "path": [1, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→4→5", "lcost": 64, "seq": 10}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→5", "lcost": 78, "seq": 7}], "hi": [0], "phase": "out"}, {"title": "补到堆顶", "text": "把堆尾的 1→3→5（下界 78）挪到堆顶，再和它的儿子比较。", "step": 4, "best": 67, "bound": 78, "path": [1, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [0], "phase": "down"}, {"title": "下沉", "text": "儿子 1→3→2→5（下界 67）更小，与 1→3→5（下界 78）交换，空位继续往下走。", "step": 4, "best": 67, "bound": 78, "path": [1, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [2], "phase": "down"}, {"title": "下沉结束", "text": "1→3→5（下界 78）不大于儿子，下沉结束。", "step": 4, "best": 67, "bound": 78, "path": [1, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [2], "phase": "settle"}, {"title": "第 5 步 · 扩展", "text": "扩展 1→4→5，cc=33，rcost=31，lcost=64。每个还能走的城市先算出下界，再从堆尾放进去，需要时上浮。", "step": 5, "best": 67, "bound": 64, "path": [1, 4, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [], "phase": "expand"}, {"title": "不进堆", "text": "回路 1→4→5→2→3→1 的费用是 67，不小于 bestc=67。不放进最小堆。", "step": 5, "best": 67, "bound": 64, "path": [1, 4, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [[2, 3]], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [], "phase": "reject"}, {"title": "不进堆", "text": "回路 1→4→5→3→2→1 的费用是 103，不小于 bestc=67。不放进最小堆。", "step": 5, "best": 67, "bound": 64, "path": [1, 4, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [[3, 2]], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [], "phase": "reject"}, {"title": "取出堆顶", "text": "堆顶 1→3→2→5 的下界 67 最小，从堆里取出。下面用堆尾的结点把这个空位补上。", "step": 5, "best": 67, "bound": 67, "path": [1, 4, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→2→5", "lcost": 67, "seq": 9}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}], "hi": [0], "phase": "out"}, {"title": "补到堆顶", "text": "把堆尾的 1→3→2→4（下界 115）挪到堆顶，再和它的儿子比较。", "step": 5, "best": 67, "bound": 115, "path": [1, 4, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [0], "phase": "down"}, {"title": "下沉", "text": "儿子 1→2（下界 75）更小，与 1→3→2→4（下界 115）交换，空位继续往下走。", "step": 5, "best": 67, "bound": 115, "path": [1, 4, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [1], "phase": "down"}, {"title": "下沉", "text": "儿子 1→5（下界 82）更小，与 1→3→2→4（下界 115）交换，空位继续往下走。", "step": 5, "best": 67, "bound": 115, "path": [1, 4, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [3], "phase": "down"}, {"title": "下沉结束", "text": "1→3→2→4 下面没有儿子，就停在这一层。", "step": 5, "best": 67, "bound": 115, "path": [1, 4, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [3], "phase": "settle"}, {"title": "第 6 步 · 扩展", "text": "扩展 1→3→2→5。走到这里付出 cc=34，这个结点的 lcost 已经写成整条回路的费用 67。把对应的叶结点加进最小堆。", "step": 6, "best": 67, "bound": 67, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [], "phase": "expand"}, {"title": "放入堆尾", "text": "1→3→2→5→4（下界 67） 先加在堆的最后一个位置，再沿父结点往上比较。", "step": 6, "best": 67, "bound": 67, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→2→5→4", "lcost": 67, "seq": 11, "leaf": true}], "hi": [5], "phase": "place"}, {"title": "上浮", "text": "1→3→2→5→4 的下界 67 比父结点 1→3→5 的 78 小，两个结点交换，它升到上一层。", "step": 6, "best": 67, "bound": 67, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→2→5→4", "lcost": 67, "seq": 11, "leaf": true}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→5", "lcost": 78, "seq": 7}], "hi": [2], "phase": "up"}, {"title": "上浮", "text": "1→3→2→5→4 的下界 67 比父结点 1→2 的 75 小，两个结点交换，它升到上一层。", "step": 6, "best": 67, "bound": 67, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "pruned": [], "heap": [{"path": "1→3→2→5→4", "lcost": 67, "seq": 11, "leaf": true}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→5", "lcost": 78, "seq": 7}], "hi": [0], "phase": "up"}, {"title": "取出堆顶", "text": "堆顶 1→3→2→5→4 的下界 67 最小，从堆里取出。下面用堆尾的结点把这个空位补上。", "step": 6, "best": 67, "bound": 67, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→2→5→4", "lcost": 67, "seq": 11, "leaf": true}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}, {"path": "1→3→5", "lcost": 78, "seq": 7}], "hi": [0], "phase": "out"}, {"title": "补到堆顶", "text": "把堆尾的 1→3→5（下界 78）挪到堆顶，再和它的儿子比较。", "step": 6, "best": 67, "bound": 78, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [0], "phase": "down"}, {"title": "下沉", "text": "儿子 1→2（下界 75）更小，与 1→3→5（下界 78）交换，空位继续往下走。", "step": 6, "best": 67, "bound": 78, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [2], "phase": "down"}, {"title": "下沉结束", "text": "1→3→5 下面没有儿子，就停在这一层。", "step": 6, "best": 67, "bound": 78, "path": [1, 3, 2, 5], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [2], "phase": "settle"}, {"title": "第 7 步 · 扩展", "text": "现在扩展的是叶结点 1→3→2→5→4，回路费用就是 67。它已经是堆里下界最小的结点，算法结束。路线 1→3→2→5→4→1 的费用是 67。", "step": 7, "best": 67, "bound": 67, "path": [1, 3, 2, 5, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [], "phase": "expand"}, {"title": "结束", "text": "最小费用是 67，路线是 1→3→2→5→4→1。堆里剩下的结点下界都比 67 大，不必再扩展。", "step": 7, "best": 67, "bound": 67, "path": [1, 3, 2, 5, 4], "tour": [[1, 3], [3, 2], [2, 5], [5, 4], [4, 1]], "active": [], "pruned": [], "heap": [{"path": "1→2", "lcost": 75, "seq": 1}, {"path": "1→5", "lcost": 82, "seq": 4}, {"path": "1→3→5", "lcost": 78, "seq": 7}, {"path": "1→3→2→4", "lcost": 115, "seq": 8}, {"path": "1→3→4", "lcost": 87, "seq": 6}], "hi": [], "phase": "done"}];
+const EDGES = [[1,2,29],[1,3,13],[1,4,18],[1,5,36],[2,3,11],[2,4,40],[2,5,10],[3,4,39],[3,5,30],[4,5,15]];
+const NS = "http://www.w3.org/2000/svg";
+const graph = document.getElementById("graph");
+const heapSvg = document.getElementById("heap");
+const elNarr = document.getElementById("narr");
+const elArr = document.getElementById("arr");
+const elPos = document.getElementById("pos");
+const elScrub = document.getElementById("scrub");
+const elBound = document.getElementById("statBound");
+const elBest = document.getElementById("statBest");
+const elStep = document.getElementById("statStep");
+const elPhase = document.getElementById("phaseLabel");
+const btnPlay = document.getElementById("btnPlay");
+const btnPrev = document.getElementById("btnPrev");
+const btnNext = document.getElementById("btnNext");
+const btnReset = document.getElementById("btnReset");
+const speedInput = document.getElementById("speed");
+
+const CX = 230, CY = 214, R = 148;
+const CITIES = {};
+for (let i = 0; i < 5; i++) {
+  const ang = -Math.PI/2 + i*2*Math.PI/5;
+  CITIES[i+1] = { x: CX + R*Math.cos(ang), y: CY + R*Math.sin(ang) };
+}
+function sameEdge(a, b) {
+  return (a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]);
+}
+function listed(list, u, v) { return (list || []).some(e => sameEdge(e, [u, v])); }
+function pathEdges(path) {
+  const out = [];
+  for (let i = 0; i < path.length - 1; i++) out.push([path[i], path[i+1]]);
+  return out;
+}
+
+function drawGraph(f) {
+  graph.innerHTML = "";
+  const walk = pathEdges(f.path);
+  EDGES.forEach(([u, v, w]) => {
+    const a = CITIES[u], b = CITIES[v];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx/len, uy = dy/len;
+    const x1 = a.x + ux*28, y1 = a.y + uy*28;
+    const x2 = b.x - ux*28, y2 = b.y - uy*28;
+    let color = "#cbd5e1", width = 1.6, dash = "";
+    if (listed(f.tour, u, v)) { color = "#047857"; width = 3.2; }
+    if (listed(walk, u, v) && !listed(f.tour, u, v)) { color = "#ea580c"; width = 3.2; }
+    if (listed(f.active, u, v)) { color = "#0369a1"; width = 3.4; }
+    if (listed(f.pruned, u, v)) { color = "#b91c1c"; width = 2.6; dash = "6 4"; }
+    const line = document.createElementNS(NS, "line");
+    line.setAttribute("x1", x1); line.setAttribute("y1", y1);
+    line.setAttribute("x2", x2); line.setAttribute("y2", y2);
+    line.setAttribute("stroke", color); line.setAttribute("stroke-width", width);
+    if (dash) line.setAttribute("stroke-dasharray", dash);
+    graph.appendChild(line);
+    const mx = (a.x + b.x)/2, my = (a.y + b.y)/2;
+    const ox = -uy, oy = ux;
+    let lx = mx + ox*16, ly = my + oy*16;
+    const step = Math.min(Math.abs(u-v), 5-Math.abs(u-v));
+    if (step === 1) {
+      const c1x = mx + ox*26, c1y = my + oy*26;
+      const c2x = mx - ox*26, c2y = my - oy*26;
+      const d1 = Math.hypot(c1x-CX, c1y-CY), d2 = Math.hypot(c2x-CX, c2y-CY);
+      lx = d1 > d2 ? c1x : c2x; ly = d1 > d2 ? c1y : c2y;
+    } else if (u + v === 7) {
+      lx = mx; ly = my - 28;
+    }
+    const t = document.createElementNS(NS, "text");
+    t.setAttribute("x", lx); t.setAttribute("y", ly);
+    t.setAttribute("text-anchor", "middle"); t.setAttribute("dominant-baseline", "middle");
+    t.setAttribute("font-size", "14"); t.setAttribute("font-weight", "700");
+    t.setAttribute("fill", color === "#cbd5e1" ? "#334155" : color);
+    t.setAttribute("stroke", "#fff"); t.setAttribute("stroke-width", "4"); t.setAttribute("paint-order", "stroke");
+    t.textContent = w;
+    graph.appendChild(t);
+  });
+  Object.entries(CITIES).forEach(([id, p]) => {
+    const on = f.path.includes(Number(id));
+    const c = document.createElementNS(NS, "circle");
+    c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); c.setAttribute("r", 24);
+    c.setAttribute("fill", on ? "#fff7ed" : "#fff");
+    c.setAttribute("stroke", on ? "#ea580c" : "#94a3b8");
+    c.setAttribute("stroke-width", on ? 3 : 2);
+    graph.appendChild(c);
+    const t = document.createElementNS(NS, "text");
+    t.setAttribute("x", p.x); t.setAttribute("y", p.y + 5);
+    t.setAttribute("text-anchor", "middle");
+    t.setAttribute("font-size", "16"); t.setAttribute("font-weight", "720"); t.setAttribute("fill", "#142033");
+    t.textContent = id;
+    graph.appendChild(t);
+  });
+}
+
+function heapPos(i) {
+  const level = Math.floor(Math.log2(i + 1));
+  const start = (1 << level) - 1;
+  const idx = i - start;
+  const count = 1 << level;
+  return { x: ((idx + 0.5) / count) * 820 + 20, y: 48 + level * 118, level };
+}
+function drawHeap(f) {
+  heapSvg.innerHTML = "";
+  const n = f.heap.length;
+  if (!n) {
+    const t = document.createElementNS(NS, "text");
+    t.setAttribute("x", 430); t.setAttribute("y", 180);
+    t.setAttribute("text-anchor", "middle"); t.setAttribute("font-size", "18"); t.setAttribute("fill", "#64748b");
+    t.textContent = "最小堆是空的";
+    heapSvg.appendChild(t);
+    return;
+  }
+  for (let i = 1; i < n; i++) {
+    const p = heapPos((i - 1) >> 1), c = heapPos(i);
+    const line = document.createElementNS(NS, "line");
+    line.setAttribute("x1", p.x); line.setAttribute("y1", p.y + 24);
+    line.setAttribute("x2", c.x); line.setAttribute("y2", c.y - 28);
+    line.setAttribute("stroke", "#cbd5e1"); line.setAttribute("stroke-width", "2");
+    heapSvg.appendChild(line);
+  }
+  f.heap.forEach((node, i) => {
+    const p = heapPos(i);
+    const hot = f.hi.includes(i);
+    const g = document.createElementNS(NS, "g");
+    const rect = document.createElementNS(NS, "rect");
+    rect.setAttribute("x", p.x - 72); rect.setAttribute("y", p.y - 28);
+    rect.setAttribute("width", 144); rect.setAttribute("height", 56); rect.setAttribute("rx", 10);
+    rect.setAttribute("fill", hot ? (f.phase === "place" ? "#eff6ff" : "#fff7ed") : (node.leaf ? "#ecfdf5" : "#fff"));
+    rect.setAttribute("stroke", hot ? (f.phase === "place" ? "#0369a1" : "#ea580c") : "#94a3b8");
+    rect.setAttribute("stroke-width", hot ? 3 : 1.5);
+    g.appendChild(rect);
+    const a = document.createElementNS(NS, "text");
+    a.setAttribute("x", p.x); a.setAttribute("y", p.y - 4);
+    a.setAttribute("text-anchor", "middle"); a.setAttribute("font-size", "13"); a.setAttribute("font-weight", "720"); a.setAttribute("fill", "#142033");
+    a.textContent = node.path;
+    g.appendChild(a);
+    const b = document.createElementNS(NS, "text");
+    b.setAttribute("x", p.x); b.setAttribute("y", p.y + 16);
+    b.setAttribute("text-anchor", "middle"); b.setAttribute("font-size", "12"); b.setAttribute("fill", "#9a3412");
+    b.textContent = "下界 " + node.lcost;
+    g.appendChild(b);
+    const k = document.createElementNS(NS, "text");
+    k.setAttribute("x", p.x - 64); k.setAttribute("y", p.y - 14);
+    k.setAttribute("font-size", "10"); k.setAttribute("fill", "#94a3b8");
+    k.textContent = i;
+    g.appendChild(k);
+    heapSvg.appendChild(g);
+  });
+}
+
+const matrix = document.getElementById("matrix");
+matrix.innerHTML = "<tr><th>费用</th>" + [1,2,3,4,5].map(i => "<th>"+i+"</th>").join("") + "</tr>" +
+  [1,2,3,4,5].map(i => "<tr><td class='lab'>"+i+"</td>" + [1,2,3,4,5].map(j => {
+    if (i === j) return "<td>—</td>";
+    const e = EDGES.find(x => (x[0]===i && x[1]===j) || (x[0]===j && x[1]===i));
+    return "<td>"+e[2]+"</td>";
+  }).join("") + "</tr>").join("");
+
+const PHASE = { ready:"准备建堆", expand:"扩展结点", place:"放入堆尾", up:"上浮", out:"取出堆顶", down:"下沉", settle:"停稳", reject:"不进堆", tour:"记下回路", empty:"堆变空", done:"结束" };
+let index = 0, playing = false, timer = null;
+elScrub.max = String(FRAMES.length - 1);
+
+function render(i) {
+  index = i;
+  const f = FRAMES[i];
+  elPos.textContent = i + " / " + (FRAMES.length - 1);
+  elScrub.value = String(i);
+  elBound.textContent = f.bound === "" ? "—" : String(f.bound);
+  elBest.textContent = String(f.best);
+  elStep.textContent = f.step ? ("第 " + f.step + " 步") : "准备";
+  elPhase.textContent = PHASE[f.phase] || "";
+  elNarr.innerHTML = "<strong>" + f.title + "。</strong>" + f.text;
+  drawGraph(f);
+  drawHeap(f);
+  elArr.innerHTML = "";
+  if (!f.heap.length) {
+    elArr.innerHTML = "<div class='cell'><i>数组</i><b>空</b></div>";
+  }
+  f.heap.forEach((node, hi) => {
+    const d = document.createElement("div");
+    d.className = "cell" + (f.hi.includes(hi) ? (f.phase === "place" ? " new" : " on") : "");
+    d.innerHTML = "<i>下标 " + hi + "</i><b>" + node.path + "</b>下界 " + node.lcost;
+    elArr.appendChild(d);
+  });
+  btnPrev.disabled = i <= 0;
+  btnNext.disabled = i >= FRAMES.length - 1;
+}
+function stopPlay() {
+  playing = false; btnPlay.textContent = "播放";
+  if (timer) { clearTimeout(timer); timer = null; }
+}
+function scheduleNext() {
+  if (!playing) return;
+  if (index >= FRAMES.length - 1) { stopPlay(); return; }
+  timer = setTimeout(() => { render(index + 1); scheduleNext(); }, 1200 / Number(speedInput.value));
+}
+btnPlay.addEventListener("click", () => {
+  if (playing) { stopPlay(); return; }
+  if (index >= FRAMES.length - 1) render(0);
+  playing = true; btnPlay.textContent = "暂停"; scheduleNext();
+});
+btnNext.addEventListener("click", () => { stopPlay(); if (index < FRAMES.length - 1) render(index + 1); });
+btnPrev.addEventListener("click", () => { stopPlay(); if (index > 0) render(index - 1); });
+btnReset.addEventListener("click", () => { stopPlay(); render(0); });
+elScrub.addEventListener("input", () => { stopPlay(); render(Number(elScrub.value)); });
+speedInput.addEventListener("input", () => { if (playing) { clearTimeout(timer); scheduleNext(); } });
+document.addEventListener("keydown", (event) => {
+  if (event.target && event.target.tagName === "INPUT") return;
+  if (event.key === "ArrowRight") btnNext.click();
+  else if (event.key === "ArrowLeft") btnPrev.click();
+  else if (event.key === " ") { event.preventDefault(); btnPlay.click(); }
+});
+render(0);
+</script>
+</body>
+</html>
