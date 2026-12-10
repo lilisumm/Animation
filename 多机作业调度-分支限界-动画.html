@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7.6 多机作业调度 · 分支限界演示</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#18324a;background:#eef3f8;font:16px/1.6 system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:20px}
+section,header{background:#fff;margin:0 0 14px;padding:14px 20px;border:1px solid #cbd9e6;border-radius:12px}
+h1,h2,p{margin:0 0 .45em}
+h2{font-size:1.2rem}
+.jobs{color:#405a73}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-weight:600;background:#e8f1fb;color:#123963;border:1px solid #8eafd1;border-radius:6px;padding:4px 12px;cursor:pointer}
+button:disabled{opacity:.52;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid #174b84;outline-offset:3px}
+input{max-width:100%;accent-color:#17599a}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin:.5em 0}
+.badges span{background:#e8f1fb;border-radius:6px;padding:2px 8px;font-variant-numeric:tabular-nums}
+.lane{display:grid;grid-template-columns:5em 1fr 2.2em;align-items:center;gap:8px;margin:9px 0}
+.track{background:#e9eef3;display:flex;min-width:0;height:30px;border-radius:4px;overflow:hidden}
+.segment{display:grid;place-items:center;white-space:nowrap;overflow:hidden;background:#215b94;color:white;border-right:1px solid white;font-size:.86rem}
+.segment:nth-child(even){background:#306b62}
+ul{margin:0;padding-left:1.4em}
+small{color:#405a73}
+.tree-tools,.tree-key{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:8px}
+.tree-tools h2{margin:0;margin-right:auto}
+.tree-tools a{color:#174b84}
+.tree-key{padding:0;list-style:none;font-size:.875rem}
+.tree-key li{display:flex;align-items:center;gap:5px}
+.tree-key span{display:inline-block;width:17px;height:12px;border:2px solid currentColor;border-radius:4px}
+.tree-key .current{color:#9e4900}.tree-key .queued{color:#0d675c}
+.tree-key .cut{color:#a12c3c}.tree-key .sym{color:#526278}
+.tree-key .sym,.tree-key .cut{border-style:dashed}
+.tree-key .best{color:#164990;border-width:3px}
+.tree-window{overflow:auto;border:1px solid #cbd9e6;border-radius:8px;background:#fff}
+.tree-window:focus-visible{outline:2px solid #174b84;outline-offset:3px}
+.tree-canvas{position:relative;width:100%}
+.tree-window.is-zoomed .tree-canvas{min-width:1900px}
+.tree-canvas img{display:block;width:100%;height:auto}
+.tree-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tree-overlay rect{fill:none;stroke-width:6}
+.tree-overlay .current{stroke:#9e4900;stroke-width:9}
+.tree-overlay .queued{stroke:#0d675c}
+.tree-overlay .cut{stroke:#a12c3c;stroke-dasharray:12 6}
+.tree-overlay .sym{stroke:#526278;stroke-dasharray:6 6}
+.tree-overlay .best{stroke:#164990;stroke-width:9}
+@media(max-width:600px){main{padding:10px}section,header{padding:12px}.tree-tools h2{flex-basis:100%}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>7.6 多机作业调度问题</h1>
+    <p>分支限界演示：相同的两台机器，最小化最大完工时间</p>
+    <p class="jobs">作业工时：J1＝8，J2＝7，J3＝6，J4＝5，J5＝4</p>
+  </header>
+  <section class="controls" aria-label="演示控制">
+    <button id="prev" type="button">上一步</button>
+    <button id="next" type="button">下一步</button>
+    <button id="play" type="button">播放</button>
+    <button id="reset" type="button">回到开头</button>
+    <label for="slider">步骤</label>
+    <input id="slider" type="range" min="0" max="7" value="0">
+    <output id="step" for="slider"></output>
+  </section>
+  <section aria-live="polite">
+    <h2 id="title"></h2>
+    <p id="description"></p>
+    <div class="badges"><span id="ub"></span><span id="lb"></span></div>
+    <div id="lanes"></div>
+    <small>负载条表示当前方案或结点；固定标尺为 17 个时间单位。</small>
+  </section>
+  <section aria-labelledby="tree-title">
+    <div class="tree-tools">
+      <h2 id="tree-title">解空间树</h2>
+      <button id="tree-zoom" type="button" aria-pressed="false" aria-controls="tree-window">放大树图</button>
+      <a href="7.6-多机作业调度-解空间树.png" target="_blank" rel="noopener">打开原图</a>
+    </div>
+    <ul class="tree-key" aria-label="结点标记">
+      <li><span class="current" aria-hidden="true"></span>当前结点</li>
+      <li><span class="queued" aria-hidden="true"></span>在堆中</li>
+      <li><span class="cut" aria-hidden="true"></span>限界剪枝／停止</li>
+      <li><span class="sym" aria-hidden="true"></span>对称跳过</li>
+      <li><span class="best" aria-hidden="true"></span>当前最好方案</li>
+    </ul>
+    <p id="tree-step" aria-live="polite"></p>
+    <div class="tree-window" id="tree-window" tabindex="0" role="region" aria-label="可横向滚动的完整解空间树">
+      <div class="tree-canvas">
+        <img src="7.6-多机作业调度-解空间树.png" width="3450" height="1360"
+             alt="两台机器、五件作业的完整解空间树。32 个叶结点，底图蓝线始终标示教材中的最优路径。">
+        <svg id="tree-overlay" class="tree-overlay" viewBox="0 0 3450 1360" aria-hidden="true"></svg>
+      </div>
+    </div>
+    <small>底图的蓝线始终标示教材中的最优路径；结点外框随当前步骤变化。放大后可横向滚动。</small>
+  </section>
+  <section>
+    <h2>活结点与剪枝</h2>
+    <ul id="details"></ul>
+  </section>
+  <noscript>本演示需要浏览器启用 JavaScript。</noscript>
+</main>
+<script>
+"use strict";
+const frames = [
+  { title:"用 LPT 得到初始上界", load:[[1,4,5],[2,3]], ub:17, lb:null,
+    tree:[["12211","best"]],
+    treeNote:"LPT 叶结点 [17,13] 给出初始上界；此时还没有开始扩展。",
+    description:"按工时从长到短，每次交给当前负载最小的机器；同负载时选编号较小的机器。",
+    details:["得到负载 [17,13]。17 是可行解的最大完工时间，是搜索的初始上界。"] },
+  { title:"扩展根结点，跳过对称分支", load:[[],[]], ub:17, lb:15,
+    tree:[["","current"],["1","queued"],["2","sym"]],
+    treeNote:"扩展根结点：[8,0] 入堆，[0,8] 因对称而跳过。",
+    description:"平均负载下界为 15；最长三件作业中至少两件同机，给出 7＋6＝13。综合下界是 15。",
+    details:["把 J1 分给机器 1：[8,0]，LB＝15，入队。","两台机器原来的负载相同，跳过把 J1 分给机器 2 的对称分支。"] },
+  { title:"扩展 [8,0]：比较 J2 的两种分法", load:[[1],[]], ub:17, lb:15,
+    tree:[["1","current"],["11","queued"],["12","queued"]],
+    treeNote:"两个子结点均入堆：[15,0] 的 LB＝15，[8,7] 的 LB＝16。",
+    description:"把 J2 分给机器 2 会得到 [8,7]。剩下的 6、5、4 中至少两件同机，因此这个分支的下界是 7＋5＋4＝16。",
+    details:["[15,0]：LB＝15，入队。","[8,7]：LB＝16，入队。16 仍小于 17，暂时保留。","最小堆优先扩展 [15,0]。"] },
+  { title:"扩展 [15,0]：分配 J3", load:[[1,2],[]], ub:17, lb:15,
+    tree:[["11","current"],["111","cut"],["112","queued"],["12","queued"]],
+    treeNote:"[21,0] 剪枝，[15,6] 入堆；[8,7] 仍在堆中。",
+    description:"J3 的工时为 6。已有 15 工时的机器再接下 J3 就会达到 21。",
+    details:["[21,0]：LB＝21，剪枝。","[15,6]：LB＝15，入队。","[8,7] 仍在堆中。"] },
+  { title:"扩展 [15,6]：分配 J4", load:[[1,2],[3]], ub:17, lb:15,
+    tree:[["112","current"],["1121","cut"],["1122","queued"],["12","queued"]],
+    treeNote:"[20,6] 剪枝，[15,11] 入堆；[8,7] 仍在堆中。",
+    description:"J4 的工时为 5。剩余作业不超过两件，此时只需要检查剩余作业中的最大工时。",
+    details:["[20,6]：LB＝20，剪枝。","[15,11]：LB＝15，入队。"] },
+  { title:"扩展 [15,11]：分配最后一件作业", load:[[1,2],[3,4]], ub:17, lb:15,
+    tree:[["1122","current"],["11221","cut"],["11222","queued"],["12","queued"]],
+    treeNote:"弃去叶结点 [19,11]，叶结点 [15,15] 入堆，等待取出。",
+    description:"J5 的工时为 4。两个子结点都是叶结点，下界等于实际最大完工时间。",
+    details:["[19,11]：LB＝19，剪枝。","[15,15]：LB＝15，入队，等待取出。"] },
+  { title:"取出叶结点，更新上界", load:[[1,2],[3,4,5]], ub:15, lb:15,
+    tree:[["11222","best"],["12","queued"]],
+    treeNote:"[15,15] 成为当前最好方案；堆中还剩 [8,7]。",
+    description:"机器 1 完成 J1、J2；机器 2 完成 J3、J4、J5。两台机器的负载均为 15。",
+    details:["找到更好的完整方案，上界由 17 降为 15。"] },
+  { title:"结束：最优值为 15", load:[[1,2],[3,4,5]], ub:15, lb:16,
+    tree:[["12","cut"],["11222","best"]],
+    treeNote:"堆顶 [8,7] 的 LB＝16，搜索停止，不扩展这个结点；保留最优叶结点 [15,15]。",
+    description:"此时堆顶是 [8,7]，下界 16 不小于上界 15。该分支不必展开，已找到一个最优方案。",
+    details:["相同的结论也可由平均负载下界验证：没有方案能小于 15，当前方案恰好达到 15。"] }
+];
+const times = [0,8,7,6,5,4];
+const $ = id => document.getElementById(id);
+let index = 0, timer = null;
+let treeZoomed = false, renderedTreeIndex = -1;
+function treePosition(path) {
+  // 路径记下每件作业所选的机器编号。坐标对应底图的 3450 × 1360 像素。
+  const ordinal = [...path].reduce((i, j) => i * 2 + Number(j) - 1, 0);
+  const leaves = 2 ** (times.length - 1 - path.length);
+  return [278 + 97 * (ordinal * leaves + (leaves - 1) / 2), 243 + 180 * path.length];
+}
+function centerTree() {
+  const windowEl = $("tree-window");
+  if (!treeZoomed) {
+    windowEl.scrollLeft = 0;
+    return;
+  }
+  const [path] = frames[index].tree[0];
+  const [x] = treePosition(path);
+  windowEl.scrollLeft = x / 3450 * windowEl.scrollWidth - windowEl.clientWidth / 2;
+}
+function renderTree(f) {
+  if (renderedTreeIndex === index) return;
+  renderedTreeIndex = index;
+  $("tree-step").textContent = f.treeNote;
+  $("tree-overlay").replaceChildren(...f.tree.map(([path, state]) => {
+    const [x, y] = treePosition(path);
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    for (const [name, value] of Object.entries({
+      x: x - 47, y: y - 31, width: 94, height: 62, rx: 12, class: state, "data-path": path,
+    })) rect.setAttribute(name, value);
+    return rect;
+  }));
+  centerTree();
+}
+function render() {
+  const f = frames[index];
+  $("title").textContent = f.title;
+  $("description").textContent = f.description;
+  $("ub").textContent = "当前上界 UB＝" + f.ub;
+  $("lb").textContent = f.lb === null ? "尚未搜索" :
+    (index === frames.length - 1 ? "堆顶下界 LB＝" : "结点下界 LB＝") + f.lb;
+  $("details").replaceChildren(...f.details.map(text => {
+    const li = document.createElement("li"); li.textContent = text; return li;
+  }));
+  $("lanes").replaceChildren(...f.load.map((jobs, i) => {
+    const lane = document.createElement("div"); lane.className = "lane";
+    const name = document.createElement("span"); name.textContent = "机器 " + (i + 1);
+    const track = document.createElement("div"); track.className = "track";
+    const total = document.createElement("span");
+    total.textContent = jobs.reduce((sum, j) => sum + times[j], 0);
+    for (const j of jobs) {
+      const seg = document.createElement("span"); seg.className = "segment";
+      seg.textContent = "J" + j;
+      seg.title = "J" + j + "：" + times[j];
+      seg.style.flex = "0 0 " + 100 * times[j] / 17 + "%";
+      track.append(seg);
+    }
+    lane.append(name, track, total); return lane;
+  }));
+  $("slider").value = index;
+  $("step").textContent = `${index + 1} / ${frames.length}`;
+  $("prev").disabled = index === 0;
+  $("next").disabled = index === frames.length - 1;
+  $("play").textContent = timer === null ? "播放" : "暂停";
+  renderTree(f);
+}
+function pause() {
+  if (timer !== null) clearInterval(timer);
+  timer = null;
+}
+function go(target) {
+  pause();
+  index = Math.max(0, Math.min(frames.length - 1, target));
+  render();
+}
+$("prev").onclick = () => go(index - 1);
+$("next").onclick = () => go(index + 1);
+$("reset").onclick = () => go(0);
+$("slider").oninput = () => go(Number($("slider").value));
+$("tree-zoom").onclick = () => {
+  treeZoomed = !treeZoomed;
+  $("tree-window").classList.toggle("is-zoomed", treeZoomed);
+  $("tree-zoom").setAttribute("aria-pressed", String(treeZoomed));
+  $("tree-zoom").textContent = treeZoomed ? "适应窗口" : "放大树图";
+  centerTree();
+};
+$("play").onclick = () => {
+  if (timer !== null) { pause(); render(); return; }
+  if (index === frames.length - 1) index = 0;
+  timer = setInterval(() => {
+    ++index;
+    if (index === frames.length - 1) pause();
+    render();
+  }, 2800);
+  render();
+};
+render();
+</script>
+</body>
+</html>
